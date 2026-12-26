@@ -1,0 +1,36 @@
+name: SunosaGames review policy
+on:
+  pull_request:
+    branches: [main]
+    types: [opened, reopened, synchronize, ready_for_review, edited]
+  pull_request_review:
+    types: [submitted, dismissed, edited]
+permissions:
+  pull-requests: read
+concurrency:
+  group: named-approvals-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+jobs:
+  approvals:
+    name: SunosaGames named approvals
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/github-script@v8
+        with:
+          script: |
+            const pr = context.payload.pull_request;
+            const required = ['SUNOSA-mte', 'parkyoonho0216-debug']
+              .filter(id => id.toLowerCase() !== pr.user.login.toLowerCase());
+            const reviews = await github.paginate(github.rest.pulls.listReviews, {
+              ...context.repo, pull_number: pr.number, per_page: 100
+            });
+            for (const id of required) {
+              const last = reviews.filter(r => r.user?.login.toLowerCase() === id.toLowerCase()
+                && ['APPROVED','CHANGES_REQUESTED','DISMISSED'].includes(r.state)).pop();
+              if (last?.state !== 'APPROVED' || last.commit_id !== pr.head.sha) {
+                core.setFailed('Approval required on the latest commit from @' + id);
+              } else {
+                core.info('Approved by @' + id);
+              }
+            }
